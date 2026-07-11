@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApprovalItem } from '../types'
 import { fetchApprovalItems } from '../services/approval'
 
@@ -17,25 +17,40 @@ export function useApprovalItemsWithOutletFilter(defaultErrorMessage: string): U
   const [error, setError] = useState<string | null>(null)
   const [outletFilter, setOutletFilter] = useState('')
   const [dataCache, setDataCache] = useState<Record<string, ApprovalItem[]>>({})
+  const latestRequestIdRef = useRef(0)
 
   const loadData = async (forceRefresh = false) => {
-    if (!forceRefresh && dataCache[outletFilter] !== undefined) {
-      setItems(dataCache[outletFilter])
+    const requestedOutlet = outletFilter
+
+    if (!forceRefresh && dataCache[requestedOutlet] !== undefined) {
+      setItems(dataCache[requestedOutlet])
       return
     }
+
+    const requestId = latestRequestIdRef.current + 1
+    latestRequestIdRef.current = requestId
 
     setLoading(true)
     setError(null)
     try {
-      const data = await fetchApprovalItems(outletFilter)
+      const data = await fetchApprovalItems(requestedOutlet)
+      if (requestId !== latestRequestIdRef.current) {
+        return
+      }
       setItems(data)
       setDataCache((prev) => ({
         ...prev,
-        [outletFilter]: data,
+        [requestedOutlet]: data,
       }))
     } catch (e) {
+      if (requestId !== latestRequestIdRef.current) {
+        return
+      }
       setError(defaultErrorMessage)
     } finally {
+      if (requestId !== latestRequestIdRef.current) {
+        return
+      }
       setLoading(false)
     }
   }
